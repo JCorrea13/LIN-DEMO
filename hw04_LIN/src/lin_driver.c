@@ -31,8 +31,6 @@
             FLEXIO_LIN_IP_TIMCMP_BITS_VALUE_U32(8U); \
     } while (0)
 
-uint8 LIN_RxByte;
-
 static Lin_MasterCallbacksType linMasterCallbacks;
 static Lin_SlaveCallbacksType linSlaveCallbacks;
 static uint8 linResponse[LIN_MAX_DATA_BYTES + 1U];
@@ -49,14 +47,6 @@ typedef enum
 } Lin_SlaveRxStateType;
 static Lin_SlaveRxStateType linSlaveRxState;
 static volatile boolean linMasterSw3Pressed;
-static volatile uint32 linFxioIrqCount;
-static volatile uint32 linFxioLastShiftStatus;
-static volatile uint32 linFxioLastShiftError;
-static volatile uint32 linFxioLastEvent;
-static volatile uint32 linFxioLastPid;
-static volatile uint32 linLpuartErrorCount;
-static volatile uint32 linLpuartLastStatus;
-static volatile Lin_StatusType linLpuartLastTxStatus;
 typedef enum
 {
     LIN_MASTER_TX_IDLE = 0U,
@@ -261,8 +251,7 @@ static void Lin_HandleReceivedByte(uint8 rxByte)
             if (length > 0U) {
                 linFxioResponse[length] =
                     Lin_Checksum(linFxioResponse, length);
-                linLpuartLastTxStatus =
-                    Lin_SendBytes(linFxioResponse, length + 1U);
+                (void)Lin_SendBytes(linFxioResponse, length + 1U);
             }
         }
 
@@ -331,17 +320,13 @@ static void Lin_Lpuart5IrqHandler(void)
     boolean dataReady = ((status & LPUART_STAT_RDRF_MASK) != 0U);
     uint8 rxByte = 0U;
 
-    linLpuartLastStatus = status;
-
     if (dataReady) {
         rxByte = (uint8)uart->DATA;
-        LIN_RxByte = rxByte;
     }
 
     if (errorFlags != 0U) {
         uart->STAT = errorFlags;
         linSlaveRxState = LIN_SLAVE_RX_SYNC;
-        linLpuartErrorCount++;
         return;
     }
 
@@ -478,7 +463,6 @@ Lin_StatusType Lin_MasterSendFrame(uint8 id,
     linMasterTransactionActive = TRUE;
     linRxIndex = 0U;
     pid = Lin_AddLengthAndParityToHeader(id, responseLength);
-    linFxioLastPid = pid;
 
     IntCtrl_Ip_DisableIrq(FLEXIO_IRQn);
     IP_FLEXIO->SHIFTSIEN = 0U;
@@ -549,10 +533,6 @@ void FLEXIO_Handler(void)
     uint32 rxErrorStatus;
     uint32 rxStatus;
 
-    linFxioIrqCount++;
-    linFxioLastShiftStatus = timerStatus;
-    linFxioLastShiftError = IP_FLEXIO->SHIFTERR;
-
     if (timerStatus != 0U) {
         IP_FLEXIO->TIMSTAT = (1UL << 0U);
 
@@ -593,7 +573,6 @@ void FLEXIO_Handler(void)
     rxErrorStatus = IP_FLEXIO->SHIFTERR & (1UL << 1U);
     if (rxErrorStatus != 0U) {
         IP_FLEXIO->SHIFTERR = rxErrorStatus;
-        linFxioLastShiftError = rxErrorStatus;
         if (linMasterReceiveActive) {
             Lin_MasterStopResponseReception(LIN_STATUS_UART_ERROR);
             return;

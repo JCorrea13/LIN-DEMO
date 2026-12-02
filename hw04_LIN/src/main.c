@@ -14,26 +14,18 @@ volatile int exit_code = 0;
 #define SLAVE_ID_1 0x01U
 #define SLAVE_ID_2 0x02U
 #define SLAVE_ID_3 0x03U
-#define ACTIVE_SLAVE_ID SLAVE_ID_1
+#define ACTIVE_SLAVE_ID SLAVE_ID_3
 #define SLAVE_RESPONSE_LENGTH 8U
-#define LIN_NODE_MASTER 0U
-#define LIN_NODE_SLAVE 1U
-#define LIN_NODE_BOTH 2U
-#define LIN_NODE_ROLE LIN_NODE_BOTH
+#define LIN_NODE_MASTER 0U // LIN1
+#define LIN_NODE_SLAVE 1U  // LIN2
+#define LIN_NODE_BOTH 2U   // same board, both LIN1 and LIN2
+#define LIN_NODE_ROLE LIN_NODE_SLAVE
 
-static volatile Lin_StatusType slaveTransactionStatus;
 static volatile uint8 slaveResponseData[SLAVE_RESPONSE_LENGTH];
 static volatile uint8 slaveResponseLength;
-static volatile boolean slaveResponseReceived;
 static volatile boolean masterResponseLogPending;
 static volatile Lin_StatusType masterResponseLogStatus;
 static volatile uint8 masterResponseLogId;
-static volatile uint32 fxioIrqCount;
-static volatile uint32 fxioShifterStatus;
-static volatile uint32 fxioShifterError;
-static volatile uint32 fxioRxPinState;
-static volatile uint32 fxioLastEvent;
-static volatile uint32 fxioLastPid;
 static volatile uint32 masterToSlaveIdCounter = 0U;
 
 static const uint8_t slave_ids[] = {
@@ -148,9 +140,7 @@ static void LinTransactionDone(Lin_StatusType status,
     uint8 i;
 
     (void)userData;
-    slaveTransactionStatus = status;
     slaveResponseLength = length;
-    slaveResponseReceived = FALSE;
     masterResponseLogStatus = status;
     masterResponseLogId = id;
 
@@ -160,8 +150,6 @@ static void LinTransactionDone(Lin_StatusType status,
         for (i = 0U; i < length; i++) {
             slaveResponseData[i] = data[i];
         }
-        slaveResponseReceived = 
-            ((status == LIN_STATUS_OK) && (id == slave_ids[masterToSlaveIdCounter]));
     }
     masterResponseLogPending = TRUE;
 }
@@ -177,13 +165,13 @@ static void LinPrepareSlaveResponse(uint8 id,
     {
 #if ACTIVE_SLAVE_ID == SLAVE_ID_1
     	turnOnRedLed();
-    	memcpy(data, "redddddd", 8);
+    	memcpy(data, "redddddd", *length);
 #elif ACTIVE_SLAVE_ID == SLAVE_ID_2
     	turnOnGreenLed();
-    	memcpy(data, "greennnn", 8);
+    	memcpy(data, "greennnn", *length);
 #elif ACTIVE_SLAVE_ID == SLAVE_ID_3
     	turnOnBlueLed();
-    	memcpy(data, "blueeeee", 8);
+    	memcpy(data, "blueeeee", *length);
 #else
 #endif
     } else {
